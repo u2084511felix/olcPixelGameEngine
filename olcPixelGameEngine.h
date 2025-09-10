@@ -3,7 +3,7 @@
 	olcPixelGameEngine.h
 
 	+-------------------------------------------------------------+
-	|           OneLoneCoder Pixel Game Engine v2.29              |
+	|           OneLoneCoder Pixel Game Engine v2.30              |
 	|  "What do you need? Pixels... Lots of Pixels..." - javidx9  |
 	+-------------------------------------------------------------+
 
@@ -328,6 +328,7 @@
 		  +SetWindowSize() - Sets Position/Size of window
 		  +ShowWindowFrame() - Enables/Disables window furniture
 		  +olc_UpdateWindowPos() - Break in to set position of window
+
 		  +adv_ManualRenderEnable() - [ADVANCED] To be PGE or not be PGE...
 		  +adv_HardwareClip() - [ADVANCED] Specify target clip region
 		  +adv_FlushLayer() - [ADVANCED] Force layer update to buffer
@@ -357,6 +358,11 @@
 		  Updated Geometry2D to support non-segment line intersections
 		  +olcUTIL_Hardware3D.h file v1.01
 		  NOTICE OF DEPRECATION! olc::DecalInstance is to be removed and replaced by olc::GPUTask
+	2.30: Experimental "Patches" - Pass image resources to drawing functions using intermediate placeholders
+		  +SpritePatch
+		  +DecalPatch
+		  +Added the Colour "Orange" cos some internet rando made me laugh about it :D
+		  +Changed ClipLineToScreen to ClipLineToDrawTarget
 
 
 	!! Apple Platforms will not see these updates immediately - Sorry, I dont have a mac to test... !!
@@ -380,6 +386,7 @@ public:
 	Example()
 	{
 		// Name your application
+
 		sAppName = "Example";
 	}
 
@@ -431,13 +438,14 @@ int main()
 #include <atomic>
 #include <fstream>
 #include <map>
+
 #include <functional>
 #include <algorithm>
 #include <array>
 #include <cstring>
 #pragma endregion
 
-#define PGE_VER 229
+#define PGE_VER 230
 
 // O------------------------------------------------------------------------------O
 // | COMPILER CONFIGURATION ODDITIES                                              |
@@ -451,6 +459,7 @@ int main()
 #endif
 #if defined(__linux__) || defined(__MINGW32__) || defined(__EMSCRIPTEN__) || defined(__FreeBSD__) || defined(__APPLE__)
 #if __cplusplus >= 201703L
+
 #undef USE_EXPERIMENTAL_FS
 #endif
 #endif
@@ -732,6 +741,7 @@ namespace olc
 		inline constexpr v_2d lerp(const v_2d& v1, const double t) const
 		{
 			return (*this) * (T(1.0 - t)) + (v1 * T(t));
+
 		}
 
 		// Compare if this vector is numerically equal to another
@@ -926,11 +936,14 @@ namespace olc
 // O------------------------------------------------------------------------------O
 // | olcPixelGameEngine INTERFACE DECLARATION                                     |
 // O------------------------------------------------------------------------------O
+
 #pragma region pge_declaration
 namespace olc
 {
 	class PixelGameEngine;
 	class Sprite;
+	struct SpritePatch;
+	struct DecalPatch;
 
 	// Pixel Game Engine Advanced Configuration
 	constexpr uint8_t  nMouseButtons = 5;
@@ -988,7 +1001,7 @@ namespace olc
 		CYAN(0, 255, 255), DARK_CYAN(0, 128, 128), VERY_DARK_CYAN(0, 64, 64),
 		BLUE(0, 0, 255), DARK_BLUE(0, 0, 128), VERY_DARK_BLUE(0, 0, 64),
 		MAGENTA(255, 0, 255), DARK_MAGENTA(128, 0, 128), VERY_DARK_MAGENTA(64, 0, 64),
-		WHITE(255, 255, 255), BLACK(0, 0, 0), BLANK(0, 0, 0, 0);
+		WHITE(255, 255, 255), BLACK(0, 0, 0), BLANK(0, 0, 0, 0), TANGERINE(255, 165, 0);
 #endif
 	// Thanks to scripticuk and others for updating the key maps
 	// NOTE: The GLUT platform will need updating, open to contributions ;)
@@ -1054,6 +1067,7 @@ namespace olc
 	};
 
 
+
 	class ImageLoader
 	{
 	public:
@@ -1074,7 +1088,10 @@ namespace olc
 		Sprite(const std::string& sImageFile, olc::ResourcePack* pack = nullptr);
 		Sprite(int32_t w, int32_t h);
 		Sprite(const olc::Sprite&) = delete;
+		Sprite(olc::Sprite&&);
 		~Sprite();
+		Sprite& operator=(const olc::Sprite&) = delete;
+		Sprite& operator=(olc::Sprite&&);
 
 	public:
 		olc::rcode LoadFromFile(const std::string& sImageFile, olc::ResourcePack* pack = nullptr);
@@ -1103,8 +1120,20 @@ namespace olc
 		std::vector<olc::Pixel> pColData;
 		Mode modeSample = Mode::NORMAL;
 
+		operator olc::SpritePatch();
+		olc::SpritePatch Patch(const olc::vi2d& pos, const olc::vi2d& size);
+		olc::SpritePatch Patch(const olc::vf2d& pBL, const olc::vf2d& pTL, const olc::vf2d& pTR, const olc::vf2d& pBR);
+
 		static std::unique_ptr<olc::ImageLoader> loader;
 	};
+
+	struct SpritePatch
+	{
+
+		olc::Sprite* sprite;
+		std::array<olc::vf2d, 4> coords;
+	};
+
 
 	// O------------------------------------------------------------------------------O
 	// | olc::Decal - A GPU resident storage of an olc::Sprite                        |
@@ -1118,10 +1147,23 @@ namespace olc
 		void Update();
 		void UpdateSprite();
 
+		operator olc::DecalPatch();
+		olc::DecalPatch Patch(const olc::vi2d& pos, const olc::vi2d& size);
+		olc::DecalPatch Patch(const olc::vf2d& pBL, const olc::vf2d& pTL, const olc::vf2d& pTR, const olc::vf2d& pBR);
+
+
 	public: // But dont touch
 		int32_t id = -1;
+		int32_t width = 0;
+		int32_t height = 0;
 		olc::Sprite* sprite = nullptr;
 		olc::vf2d vUVScale = { 1.0f, 1.0f };
+	};
+
+	struct DecalPatch
+	{
+		olc::Decal* decal;
+		std::array<olc::vf2d, 4> coords;
 	};
 
 	enum class DecalMode
@@ -1310,6 +1352,7 @@ namespace olc
 		// Get Mouse Y coordinate in "pixel" space
 		int32_t GetMouseY() const;
 		// Get Mouse Wheel Delta
+
 		int32_t GetMouseWheel() const;
 		// Get the mouse in window space
 		const olc::vi2d& GetWindowMouse() const;
@@ -1319,6 +1362,7 @@ namespace olc
 		const std::map<size_t, olc::Key>& GetKeyMap() const { return mapKeys; }
 
 		// Muck about with the GUI
+
 		olc::rcode SetWindowSize(const olc::vi2d& vPos, const olc::vi2d& vSize);
 		olc::rcode ShowWindowFrame(const bool bShowFrame);
 
@@ -1491,7 +1535,12 @@ namespace olc
 		olc::Sprite* GetFontSprite();
 
 		// Clip a line segment to visible area
-		bool ClipLineToScreen(olc::vi2d& in_p1, olc::vi2d& in_p2);
+		bool ClipLineToDrawTarget(olc::vi2d& in_p1, olc::vi2d& in_p2);
+
+
+		// Patches
+		void DrawSprite(const olc::vf2d& pos, const SpritePatch& patch, const olc::vf2d& scale = { 1.0f, 1.0f });
+		void DrawDecal(const olc::vf2d& pos, const DecalPatch& patch, const olc::vf2d& scale = { 1.0f, 1.0f });
 
 		// Dont allow PGE to mark layers as dirty, so pixel graphics don't update
 		void EnablePixelTransfer(const bool bEnable = true);
@@ -1553,11 +1602,13 @@ namespace olc
 			const std::array<float, 4>& size,
 			const olc::Pixel col = olc::WHITE);
 
+
 	public: // Branding
 		std::string sAppName;
 
 	private: // Inner mysterious workings
 		olc::Sprite* pDrawTarget = nullptr;
+
 		Pixel::Mode	nPixelMode = Pixel::NORMAL;
 		float		fBlendFactor = 1.0f;
 		olc::vi2d	vScreenSize = { 256, 240 };
@@ -1723,6 +1774,7 @@ namespace olc
 #include <GL/gl.h>
 #endif
 
+
 #if defined(OLC_PLATFORM_X11)
 namespace X11 {
 #include <GL/glx.h>
@@ -1882,6 +1934,7 @@ namespace olc
 
 	Pixel  Pixel::operator + (const Pixel& p) const
 	{
+
 		uint8_t nR = uint8_t(std::min(255, std::max(0, int(r) + int(p.r))));
 		uint8_t nG = uint8_t(std::min(255, std::max(0, int(g) + int(p.g))));
 		uint8_t nB = uint8_t(std::min(255, std::max(0, int(b) + int(p.b))));
@@ -1966,6 +2019,32 @@ namespace olc
 		SetSize(w, h);
 	}
 
+	Sprite::Sprite(olc::Sprite&& spr)
+	{
+		width = spr.width;
+		spr.width = 0;
+
+		height = spr.height;
+		spr.height = 0;
+
+		pColData = std::move(spr.pColData);
+
+		modeSample = spr.modeSample;
+	}
+
+	Sprite& Sprite::operator=(olc::Sprite&& spr)
+	{
+		std::swap(width, spr.width);
+
+		std::swap(height, spr.height);
+
+		std::swap(pColData, spr.pColData);
+
+		std::swap(modeSample, spr.modeSample);
+
+		return *this;
+	}
+
 	void Sprite::SetSize(int32_t w, int32_t h)
 	{
 		width = w;		height = h;
@@ -2008,6 +2087,7 @@ namespace olc
 			else
 				return pColData[std::max(0, std::min(y, height - 1)) * width + std::max(0, std::min(x, width - 1))];
 		}
+
 	}
 
 	bool Sprite::SetPixel(int32_t x, int32_t y, Pixel p)
@@ -2022,6 +2102,7 @@ namespace olc
 	}
 
 	Pixel Sprite::Sample(float x, float y) const
+
 	{
 		int32_t sx = std::min((int32_t)((x * (float)width)), width - 1);
 		int32_t sy = std::min((int32_t)((y * (float)height)), height - 1);
@@ -2094,6 +2175,34 @@ namespace olc
 		return { width, height };
 	}
 
+
+	olc::Sprite::operator olc::SpritePatch()
+	{
+		return Patch({ 0,0 }, Size());
+	}
+
+	SpritePatch olc::Sprite::Patch(const olc::vi2d& pos, const olc::vi2d& size)
+	{
+		SpritePatch patch;
+		patch.sprite = this;
+		patch.coords[0] = olc::vf2d(pos.x, pos.y + size.y) / olc::vf2d(Size());
+		patch.coords[1] = olc::vf2d(pos) / olc::vf2d(Size());
+		patch.coords[2] = olc::vf2d(pos.x + size.x, pos.y) / olc::vf2d(Size());
+		patch.coords[3] = olc::vf2d(pos + size) / olc::vf2d(Size());
+		return patch;
+	}
+
+	SpritePatch olc::Sprite::Patch(const olc::vf2d& pBL, const olc::vf2d& pTL, const olc::vf2d& pTR, const olc::vf2d& pBR)
+	{
+		SpritePatch patch;
+		patch.sprite = this;
+		patch.coords[0] = pBL;
+		patch.coords[1] = pTL;
+		patch.coords[2] = pTR;
+		patch.coords[3] = pBR;
+		return patch;
+	}
+
 	// O------------------------------------------------------------------------------O
 	// | olc::Decal IMPLEMENTATION                                                    |
 	// O------------------------------------------------------------------------------O
@@ -2101,6 +2210,8 @@ namespace olc
 	{
 		id = -1;
 		if (spr == nullptr) return;
+		width = spr->width;
+		height = spr->height;
 		sprite = spr;
 		id = renderer->CreateTexture(sprite->width, sprite->height, filter, clamp);
 		Update();
@@ -2115,7 +2226,9 @@ namespace olc
 	void Decal::Update()
 	{
 		if (sprite == nullptr) return;
-		vUVScale = { 1.0f / float(sprite->width), 1.0f / float(sprite->height) };
+		width = sprite->width;
+		height = sprite->height;
+		vUVScale = { 1.0f / float(width), 1.0f / float(height) };
 		renderer->ApplyTexture(id);
 		renderer->UpdateTexture(id, sprite);
 	}
@@ -2123,6 +2236,7 @@ namespace olc
 	void Decal::UpdateSprite()
 	{
 		if (sprite == nullptr) return;
+		sprite->SetSize(width, height);
 		renderer->ApplyTexture(id);
 		renderer->ReadTexture(id, sprite);
 	}
@@ -2152,7 +2266,6 @@ namespace olc
 		}
 		else
 		{
-			pSprite.release();
 			pSprite = nullptr;
 			return olc::rcode::NO_FILE;
 		}
@@ -2166,6 +2279,33 @@ namespace olc
 	olc::Sprite* Renderable::Sprite() const
 	{
 		return pSprite.get();
+	}
+
+	olc::Decal::operator olc::DecalPatch()
+	{
+		return Patch({ 0,0 }, this->sprite->Size());
+	}
+
+	DecalPatch olc::Decal::Patch(const olc::vi2d& pos, const olc::vi2d& size)
+	{
+		DecalPatch patch;
+		patch.decal = this;
+		patch.coords[0] = olc::vf2d(pos.x, pos.y + size.y) / olc::vf2d(this->sprite->Size());
+		patch.coords[1] = olc::vf2d(pos) / olc::vf2d(this->sprite->Size());
+		patch.coords[2] = olc::vf2d(pos.x + size.x, pos.y) / olc::vf2d(this->sprite->Size());
+		patch.coords[3] = olc::vf2d(pos + size) / olc::vf2d(this->sprite->Size());
+		return patch;
+	}
+
+	DecalPatch olc::Decal::Patch(const olc::vf2d& pBL, const olc::vf2d& pTL, const olc::vf2d& pTR, const olc::vf2d& pBR)
+	{
+		DecalPatch patch;
+		patch.decal = this;
+		patch.coords[0] = pBL;
+		patch.coords[1] = pTL;
+		patch.coords[2] = pTR;
+		patch.coords[3] = pBR;
+		return patch;
 	}
 
 	// O------------------------------------------------------------------------------O
@@ -2632,6 +2772,7 @@ namespace olc
 			float a = (float)(p.a / 255.0f) * fBlendFactor;
 			float c = 1.0f - a;
 			float r = a * (float)p.r + c * (float)d.r;
+
 			float g = a * (float)p.g + c * (float)d.g;
 			float b = a * (float)p.b + c * (float)d.b;
 			return pDrawTarget->SetPixel(x, y, Pixel((uint8_t)r, (uint8_t)g, (uint8_t)b/*, (uint8_t)(p.a * fBlendFactor)*/));
@@ -2659,9 +2800,10 @@ namespace olc
 		auto rol = [&](void) { pattern = (pattern << 1) | (pattern >> 31); return pattern & 1; };
 
 		olc::vi2d p1(x1, y1), p2(x2, y2);
-		if (!ClipLineToScreen(p1, p2))
+		if (!ClipLineToDrawTarget(p1, p2))
 			return;
 		x1 = p1.x; y1 = p1.y;
+
 		x2 = p2.x; y2 = p2.y;
 
 		// straight lines idea by gurkanctn
@@ -2857,7 +2999,7 @@ namespace olc
 		FillTriangle(x1, y1, x2, y2, x3, y3, p);
 		FillTriangle(x3, y3, x2, y2, x4, y4, p);
 	}
-	
+
 	void PixelGameEngine::Clear(Pixel p)
 	{
 		int pixels = GetDrawTargetWidth() * GetDrawTargetHeight();
@@ -2875,15 +3017,17 @@ namespace olc
 		return fontRenderable.Sprite();
 	}
 
-	bool PixelGameEngine::ClipLineToScreen(olc::vi2d& in_p1, olc::vi2d& in_p2)
+	bool PixelGameEngine::ClipLineToDrawTarget(olc::vi2d& in_p1, olc::vi2d& in_p2)
 	{
+		olc::vi2d vDrawTargetSize{ (int32_t)GetDrawTargetWidth(), (int32_t)GetDrawTargetHeight() };
+
 		// https://en.wikipedia.org/wiki/Cohen%E2%80%93Sutherland_algorithm
 		static constexpr int SEG_I = 0b0000, SEG_L = 0b0001, SEG_R = 0b0010, SEG_B = 0b0100, SEG_T = 0b1000;
-		auto Segment = [&vScreenSize = vScreenSize](const olc::vi2d& v)
+		auto Segment = [&vDrawTargetSize = vDrawTargetSize](const olc::vi2d& v)
 			{
 				int i = SEG_I;
-				if (v.x < 0) i |= SEG_L; else if (v.x > vScreenSize.x) i |= SEG_R;
-				if (v.y < 0) i |= SEG_B; else if (v.y > vScreenSize.y) i |= SEG_T;
+				if (v.x < 0) i |= SEG_L; else if (v.x > vDrawTargetSize.x) i |= SEG_R;
+				if (v.y < 0) i |= SEG_B; else if (v.y > vDrawTargetSize.y) i |= SEG_T;
 				return i;
 			};
 
@@ -2897,9 +3041,9 @@ namespace olc
 			{
 				int s3 = s2 > s1 ? s2 : s1;
 				olc::vi2d n;
-				if (s3 & SEG_T) { n.x = in_p1.x + (in_p2.x - in_p1.x) * (vScreenSize.y - in_p1.y) / (in_p2.y - in_p1.y); n.y = vScreenSize.y; }
+				if (s3 & SEG_T) { n.x = in_p1.x + (in_p2.x - in_p1.x) * (vDrawTargetSize.y - in_p1.y) / (in_p2.y - in_p1.y); n.y = vDrawTargetSize.y; }
 				else if (s3 & SEG_B) { n.x = in_p1.x + (in_p2.x - in_p1.x) * (0 - in_p1.y) / (in_p2.y - in_p1.y); n.y = 0; }
-				else if (s3 & SEG_R) { n.x = vScreenSize.x; n.y = in_p1.y + (in_p2.y - in_p1.y) * (vScreenSize.x - in_p1.x) / (in_p2.x - in_p1.x); }
+				else if (s3 & SEG_R) { n.x = vDrawTargetSize.x; n.y = in_p1.y + (in_p2.y - in_p1.y) * (vDrawTargetSize.x - in_p1.x) / (in_p2.x - in_p1.x); }
 				else if (s3 & SEG_L) { n.x = 0; n.y = in_p1.y + (in_p2.y - in_p1.y) * (0 - in_p1.x) / (in_p2.x - in_p1.x); }
 				if (s3 == s1) { in_p1 = n; s1 = Segment(in_p1); }
 				else { in_p2 = n; s2 = Segment(in_p2); }
@@ -2946,6 +3090,7 @@ namespace olc
 
 	void PixelGameEngine::DrawTriangle(int32_t x1, int32_t y1, int32_t x2, int32_t y2, int32_t x3, int32_t y3, Pixel p)
 	{
+
 		DrawLine(x1, y1, x2, y2, p);
 		DrawLine(x2, y2, x3, y3, p);
 		DrawLine(x3, y3, x1, y1, p);
@@ -3332,6 +3477,53 @@ namespace olc
 		}
 	}
 
+
+	void PixelGameEngine::DrawSprite(const olc::vf2d& pos, const SpritePatch& patch, const olc::vf2d& scale)
+	{
+		std::vector<olc::vf2d> transformed(4);
+		transformed = {
+			(patch.coords[0] - patch.coords[1]) * patch.sprite->Size() * scale + pos,
+			pos,												
+			(patch.coords[2] - patch.coords[1]) * patch.sprite->Size() * scale + pos,
+			(patch.coords[3] - patch.coords[1]) * patch.sprite->Size() * scale + pos
+		} ;
+
+		std::vector<olc::vf2d> verts =
+		{
+			olc::vf2d{pos.x, pos.y + scale.y},
+			pos,
+			olc::vf2d{pos.x + scale.x, pos.y},
+			olc::vf2d{pos + scale}
+		};
+
+		std::vector<olc::vf2d> uv(patch.coords.begin(), patch.coords.end());
+			
+		FillTexturedPolygon(verts, uv, { olc::WHITE, olc::WHITE , olc::WHITE , olc::WHITE }, patch.sprite, olc::DecalStructure::FAN);
+	}
+
+	void PixelGameEngine::DrawDecal(const olc::vf2d& pos, const DecalPatch& patch, const olc::vf2d& scale)
+	{
+		std::vector<olc::vf2d> transformed(4);
+		transformed = {
+			(patch.coords[0] - patch.coords[1]) * patch.decal->sprite->Size() * scale + pos,
+			pos,
+			(patch.coords[2] - patch.coords[1]) * patch.decal->sprite->Size() * scale + pos,
+			(patch.coords[3] - patch.coords[1]) * patch.decal->sprite->Size() * scale + pos
+		};
+
+		std::vector<olc::vf2d> verts =
+		{
+			olc::vf2d{pos.x, pos.y + scale.y},
+			pos,
+			olc::vf2d{pos.x + scale.x, pos.y},
+			olc::vf2d{pos + scale}
+		};
+
+		std::vector<olc::vf2d> uv(patch.coords.begin(), patch.coords.end());
+
+		DrawPolygonDecal(patch.decal, verts, uv, { olc::WHITE, olc::WHITE , olc::WHITE , olc::WHITE });
+	}
+
 	void PixelGameEngine::SetDecalMode(const olc::DecalMode& mode)
 	{
 		nDecalMode = mode;
@@ -3407,6 +3599,7 @@ namespace olc
 	void PixelGameEngine::DrawDecal(const olc::vf2d& pos, olc::Decal* decal, const olc::vf2d& scale, const olc::Pixel& tint)
 	{
 		olc::vf2d vScreenSpacePos =
+
 		{
 			(pos.x * vInvScreenSize.x) * 2.0f - 1.0f,
 			((pos.y * vInvScreenSize.y) * 2.0f - 1.0f) * -1.0f
@@ -3414,8 +3607,8 @@ namespace olc
 
 		olc::vf2d vScreenSpaceDim =
 		{
-			vScreenSpacePos.x + (2.0f * (float(decal->sprite->width) * vInvScreenSize.x)) * scale.x,
-			vScreenSpacePos.y - (2.0f * (float(decal->sprite->height) * vInvScreenSize.y)) * scale.y
+			vScreenSpacePos.x + (2.0f * (float(decal->width) * vInvScreenSize.x)) * scale.x,
+			vScreenSpacePos.y - (2.0f * (float(decal->height) * vInvScreenSize.y)) * scale.y
 		};
 
 		DecalInstance di;
@@ -3467,6 +3660,7 @@ namespace olc
 			di.tint[i] = tint;
 			di.w[i] = 1.0f;
 		}
+
 		di.mode = nDecalMode;
 		di.structure = nDecalStructure;
 		vLayers[nTargetLayer].vecDecalInstance.push_back(di);
@@ -3576,6 +3770,7 @@ namespace olc
 
 		vLayers[nTargetLayer].vecGPUTasks.push_back(task);
 	}
+
 
 	void PixelGameEngine::HW3D_DrawLine(const std::array<float, 16>& matModelView, const std::array<float, 4>& pos1, const std::array<float, 4>& pos2, const olc::Pixel col)
 	{
@@ -3791,6 +3986,7 @@ namespace olc
 			for (int i = 0; i < 4; i++)
 			{
 				float q = d[i] == 0.0f ? 1.0f : (d[i] + d[(i + 2) & 3]) / d[(i + 2) & 3];
+
 				di.uv[i] *= q; di.w[i] *= q;
 				di.pos[i] = { (pos[i].x * vInvScreenSize.x) * 2.0f - 1.0f, ((pos[i].y * vInvScreenSize.y) * 2.0f - 1.0f) * -1.0f };
 			}
@@ -3867,6 +4063,7 @@ namespace olc
 			}
 			else
 			{
+
 				int32_t ox = (c - 32) % 16;
 				int32_t oy = (c - 32) / 16;
 				DrawPartialDecal(pos + spos, fontRenderable.Decal(), { float(ox) * 8.0f, float(oy) * 8.0f }, { 8.0f, 8.0f }, scale, col);
@@ -3915,6 +4112,7 @@ namespace olc
 			{
 				int32_t ox = (c - 32) % 16;
 				int32_t oy = (c - 32) / 16;
+
 				DrawPartialRotatedDecal(pos, fontRenderable.Decal(), fAngle, spos, { float(ox) * 8.0f, float(oy) * 8.0f }, { 8.0f, 8.0f }, scale, col);
 				spos.x -= 8.0f;
 			}
@@ -3963,6 +4161,7 @@ namespace olc
 	{
 		DrawString(pos.x, pos.y, sText, col, scale);
 	}
+
 
 	void PixelGameEngine::DrawString(int32_t x, int32_t y, const std::string& sText, Pixel col, uint32_t scale)
 	{
@@ -4091,6 +4290,7 @@ namespace olc
 	{
 		return nPixelMode;
 	}
+
 
 	void PixelGameEngine::SetPixelMode(std::function<olc::Pixel(const int x, const int y, const olc::Pixel&, const olc::Pixel&)> pixelMode)
 	{
@@ -4375,6 +4575,7 @@ namespace olc
 		if (bRealWindowMode)
 		{
 			vPixelSize = { 1,1 };
+
 			vViewSize = vScreenSize;
 			vViewPos = { 0,0 };
 			return;
@@ -4438,6 +4639,7 @@ namespace olc
 		x -= vViewPos.x;
 		y -= vViewPos.y;
 		vMousePosCache.x = (int32_t)(((float)x / (float)(vWindowSize.x - (vViewPos.x * 2)) * (float)vScreenSize.x));
+
 		vMousePosCache.y = (int32_t)(((float)y / (float)(vWindowSize.y - (vViewPos.y * 2)) * (float)vScreenSize.y));
 		if (vMousePosCache.x >= (int32_t)vScreenSize.x)	vMousePosCache.x = vScreenSize.x - 1;
 		if (vMousePosCache.y >= (int32_t)vScreenSize.y)	vMousePosCache.y = vScreenSize.y - 1;
@@ -4685,6 +4887,7 @@ namespace olc
 		nMouseWheelDelta = nMouseWheelDeltaCache;
 		nMouseWheelDeltaCache = 0;
 
+
 		vDroppedFiles = vDroppedFilesCache;
 		vDroppedFilesPoint = vDroppedFilesPointCache;
 		vDroppedFilesCache.clear();
@@ -4853,6 +5056,7 @@ namespace olc
 			{olc::Key::A, {"a", "A", "a", "a"}},
 			{olc::Key::B, {"b", "B", "b", "b"}},
 			{olc::Key::C, {"c", "C", "c", "c"}},
+
 			{olc::Key::D, {"d", "D", "d", "d"}},
 			{olc::Key::E, {"e", "E", "e", "e"}},
 			{olc::Key::F, {"f", "F", "f", "f"}},
@@ -4909,6 +5113,7 @@ namespace olc
 			{olc::Key::COMMA, {",", "<", "", ""}},
 			{olc::Key::MINUS, {"-", "_", "", ""}},
 			{olc::Key::SPACE, {" ", " ", "", ""}},
+
 			{olc::Key::ENTER, {"\n", "\n ", "\n", "\n"}},
 
 			{olc::Key::OEM_1, {";", ":", "", ""}},
@@ -5003,6 +5208,8 @@ namespace olc
 		virtual void	   SetDecalMode(const olc::DecalMode& mode) {}
 		virtual void       DrawLayerQuad(const olc::vf2d& offset, const olc::vf2d& scale, const olc::Pixel tint) {}
 		virtual void       DrawDecal(const olc::DecalInstance& decal) {}
+		virtual void       DoGPUTask(const olc::GPUTask& task) {}
+		virtual void	   Set3DProjection(const std::array<float, 16>& mat) {}
 		virtual uint32_t   CreateTexture(const uint32_t width, const uint32_t height, const bool filtered = false, const bool clamp = true) { return 1; };
 		virtual void       UpdateTexture(uint32_t id, olc::Sprite* spr) {}
 		virtual void       ReadTexture(uint32_t id, olc::Sprite* spr) {}
@@ -5394,6 +5601,7 @@ namespace olc
 					glColor4ub(decal.tint[n].r, decal.tint[n].g, decal.tint[n].b, decal.tint[n].a);
 					glTexCoord4f(decal.uv[n].x, decal.uv[n].y, 0.0f, decal.w[n]);
 					glVertex3f(decal.pos[n].x, decal.pos[n].y, decal.z[n]);
+
 				}
 			}
 			else
@@ -5442,6 +5650,7 @@ namespace olc
 				glDisable(GL_CULL_FACE);
 			}
 			else if (task.cull == olc::CullMode::CW)
+
 			{
 				glCullFace(GL_FRONT);
 				glEnable(GL_CULL_FACE);
@@ -5573,7 +5782,7 @@ namespace olc
 
 		void ReadTexture(uint32_t id, olc::Sprite* spr) override
 		{
-			glReadPixels(0, 0, spr->width, spr->height, GL_RGBA, GL_UNSIGNED_BYTE, spr->GetData());
+			glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, spr->GetData());
 		}
 
 		void ApplyTexture(uint32_t id) override
@@ -5634,6 +5843,7 @@ typedef X11::GLXContext glRenderContext_t;
 //#define CALLSTYLE 
 #define OGL_LOAD(t, n) (t*)glXGetProcAddress((unsigned char*)#n);
 #endif
+
 
 //#if defined(__APPLE__)
 //	#define GL_SILENCE_DEPRECATION
@@ -5794,6 +6004,7 @@ namespace olc
 			PIXELFORMATDESCRIPTOR pfd =
 			{
 				sizeof(PIXELFORMATDESCRIPTOR), 1,
+
 				PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER,
 				PFD_TYPE_RGBA, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 				PFD_MAIN_PLANE, 0, 0, 0, 0
@@ -6163,7 +6374,7 @@ namespace olc
 
 		void ReadTexture(uint32_t id, olc::Sprite* spr) override
 		{
-			glReadPixels(0, 0, spr->width, spr->height, GL_RGBA, GL_UNSIGNED_BYTE, spr->GetData());
+			glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, spr->GetData());
 		}
 
 		void ApplyTexture(uint32_t id) override
@@ -6276,6 +6487,7 @@ namespace olc
 #pragma region image_gdi
 // O------------------------------------------------------------------------------O
 // | START IMAGE LOADER: GDI+, Windows Only, always exists, a little slow         |
+
 // O------------------------------------------------------------------------------O
 #if defined(OLC_IMAGE_GDI)
 
@@ -6332,6 +6544,7 @@ namespace olc
 			int count = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, NULL, 0);
 			wchar_t* buffer = new wchar_t[count];
 			MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, buffer, count);
+
 #endif
 			std::wstring w(buffer);
 			delete[] buffer;
@@ -6468,6 +6681,7 @@ namespace olc
 					}
 
 					for (int y = 0; y < spr->height; y++) // Thanks maksym33
+
 						free(row_pointers[y]);
 					free(row_pointers);
 					png_destroy_read_struct(&png, &info, nullptr);
@@ -6541,6 +6755,7 @@ namespace olc
 	{
 	private:
 		HWND olc_hWnd = nullptr;
+
 		std::wstring wsAppName;
 		inline static olc::vi2d vWinPos;
 		inline static olc::vi2d vWinSize;
@@ -6949,6 +7164,7 @@ namespace olc
 				XWindowAttributes gwa;
 				XGetWindowAttributes(olc_Display, olc_Window, &gwa);
 				vWindowSize.x = gwa.width;
+
 				vWindowSize.y = gwa.height;
 			}
 
@@ -7174,6 +7390,7 @@ namespace olc {
 			renderer->DestroyDevice();
 			return olc::OK;
 		}
+
 
 		virtual olc::rcode CreateGraphics(bool bFullScreen, bool bEnableVSYNC, const olc::vi2d& vViewPos, const olc::vi2d& vViewSize) override
 		{
@@ -7485,6 +7702,7 @@ namespace olc
 	{
 	public:
 
+
 		virtual olc::rcode SetWindowSize(const olc::vi2d& vPos, const olc::vi2d& vSize) override
 		{
 			return olc::rcode::OK;
@@ -7568,7 +7786,7 @@ namespace olc
 			mapKeys[DOM_PK_CAPS_LOCK] = Key::CAPS_LOCK;
 			mapKeys[DOM_PK_SEMICOLON] = Key::OEM_1;	mapKeys[DOM_PK_SLASH] = Key::OEM_2; mapKeys[DOM_PK_BACKQUOTE] = Key::OEM_3;
 			mapKeys[DOM_PK_BRACKET_LEFT] = Key::OEM_4; mapKeys[DOM_PK_BACKSLASH] = Key::OEM_5; mapKeys[DOM_PK_BRACKET_RIGHT] = Key::OEM_6;
-			mapKeys[DOM_PK_QUOTE] = Key::OEM_7; mapKeys[DOM_PK_BACKSLASH] = Key::OEM_8;
+			mapKeys[DOM_PK_QUOTE] = Key::OEM_7;
 
 			// Keyboard Callbacks
 			emscripten_set_keydown_callback("#canvas", 0, 1, keyboard_callback);
@@ -7589,126 +7807,14 @@ namespace olc
 			emscripten_set_blur_callback("#canvas", 0, 1, focus_callback);
 			emscripten_set_focus_callback("#canvas", 0, 1, focus_callback);
 
-#pragma warning disable format
-			EM_ASM(window.onunload = Module._olc_OnPageUnload; );
+			// Canvas Resize Callbacks
+			emscripten_set_resize_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, 0, 1, resize_callback);
+			emscripten_set_fullscreenchange_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, 0, 1, fullscreen_change_callback);
+			
+			// trigger resize after a short pause
+			EM_ASM({ setTimeout(function() { window.dispatchEvent(new Event("resize")); }, 200); });
 
-			// IMPORTANT! - Sorry About This...
-			//
-			//	In order to handle certain browser based events, such as resizing and
-			//	going to full screen, we have to effectively inject code into the container
-			//	running the PGE. Yes, I vomited about 11 times too when the others were
-			//	convincing me this is the future. Well, this isnt the future, and if it
-			//	were to be, I want no part of what must be a miserable distopian free
-			//	for all of anarchic code injection to get rudimentary events like "Resize()".
-			//
-			//	Wake up people! Of course theres a spoon. There has to be to keep feeding
-			//	the giant web baby.
-
-
-			EM_ASM({
-
-				// olc_ApsectRatio
-				// 
-				// Used by olc_ResizeHandler to calculate the viewport from the
-				// dimensions of the canvas container's element.
-				Module.olc_AspectRatio = $0 / $1;
-
-			// HACK ALERT!
-			// 
-			// Here we assume any html shell that uses 3 or more instance of the class "emscripten"
-			// is using one of the default or minimal emscripten page layouts
-			Module.olc_AssumeDefaultShells = (document.querySelectorAll('.emscripten').length >= 3) ? true : false;
-
-			// olc_ResizeHandler
-			// 
-			// Used by olc_Init, and is called when a resize observer and fullscreenchange event is triggered.
-			var olc_ResizeHandler = function()
-			{
-				// are we in fullscreen mode?
-				let isFullscreen = (document.fullscreenElement != null);
-
-				// get the width of the containing element
-				let width = (isFullscreen) ? window.innerWidth : Module.canvas.parentNode.clientWidth;
-				let height = (isFullscreen) ? window.innerHeight : Module.canvas.parentNode.clientHeight;
-
-				// calculate the expected viewport size
-				let viewWidth = width;
-				let viewHeight = width / Module.olc_AspectRatio;
-
-				// if we're taller than the containing element, recalculate based on height
-				if (viewHeight > height)
-				{
-					viewWidth = height * Module.olc_AspectRatio;
-					viewHeight = height;
-				}
-
-				// ensure resulting viewport is in integer space
-				viewWidth = parseInt(viewWidth);
-				viewHeight = parseInt(viewHeight);
-
-				setTimeout(function()
-				{
-					// if default shells, apply default styles
-					if (Module.olc_AssumeDefaultShells)
-						Module.canvas.parentNode.setAttribute('style', 'width: 100%; height: 70vh; margin-left: auto; margin-right: auto;');
-
-					// apply viewport dimensions to the canvas
-					Module.canvas.setAttribute('width', viewWidth);
-					Module.canvas.setAttribute('height', viewHeight);
-					Module.canvas.setAttribute('style', `width: ${viewWidth}px; height: ${viewHeight}px; `);
-
-					// update the PGE window size
-					Module._olc_PGE_UpdateWindowSize(viewWidth, viewHeight);
-
-					// force focus on our PGE canvas
-					Module.canvas.focus();
-				}, 200);
-			};
-
-
-			// olc_Init
-			// 
-			// set up resize observer and fullscreenchange event handler
-			var olc_Init = function()
-			{
-				if (Module.olc_AspectRatio == = undefined)
-				{
-					setTimeout(function() { Module.olc_Init(); }, 50);
-					return;
-				}
-
-				let resizeObserver = new ResizeObserver(function(entries)
-				{
-					Module.olc_ResizeHandler();
-				}).observe(Module.canvas.parentNode);
-
-				let mutationObserver = new MutationObserver(function(mutationsList, observer)
-				{
-					setTimeout(function() { Module.olc_ResizeHandler(); },  200);
-				}).observe(Module.canvas.parentNode, { attributes: false, childList : true, subtree : false });
-
-				window.addEventListener('fullscreenchange', function(e)
-				{
-					setTimeout(function() { Module.olc_ResizeHandler(); },  200);
-				});
-			};
-
-			// set up hooks
-			Module.olc_ResizeHandler = (Module.olc_ResizeHandler != undefined) ? Module.olc_ResizeHandler : olc_ResizeHandler;
-			Module.olc_Init = (Module.olc_Init != undefined) ? Module.olc_Init : olc_Init;
-
-			// run everything!
-			Module.olc_Init();
-
-					}, vWindowSize.x, vWindowSize.y); // Fullscreen and Resize Observers
-#pragma warning restore format
 			return olc::rcode::OK;
-		}
-
-		// Interface PGE's UpdateWindowSize, for use in Javascript
-		void UpdateWindowSize(int width, int height)
-		{
-			ptrPGE->olc_UpdateWindowSize(width, height);
 		}
 
 		//TY Gorbit
@@ -7729,14 +7835,96 @@ namespace olc
 		}
 
 		//TY Moros
+		static EM_BOOL fullscreen_change_callback(int eventType, const EmscriptenFullscreenChangeEvent *event, void *userData)
+		{
+			// trigger resize after a short pause
+			EM_ASM({ setTimeout(function() { window.dispatchEvent(new Event("resize")); }, 50); });
+			return 0;
+		}
+		
+		//TY Moros
+		static EM_BOOL resize_callback(int eventType, const EmscriptenUiEvent *event, void *userData)
+		{
+			// HACK ALERT!
+			// 
+			// Here we assume any html shell that uses 3 or more instance of the class "emscripten"
+			// is using one of the default or minimal emscripten page layouts
+			static bool assumeDefaultShell = EM_ASM_INT( return (document.querySelectorAll('.emscripten').length >= 3) ? 1 : 0; );
+			static bool firstTry = false;
+
+			// we to apply this style once
+			if(!firstTry && assumeDefaultShell)
+			{
+				EM_ASM({ Module.canvas.parentNode.setAttribute('style', 'width: 100%; height: 70vh; margin-left: auto; margin-right: auto;'); });
+				firstTry = true;
+			}
+
+			// get and keep the aspect ratio of the canvas
+			static double aspect = EM_ASM_DOUBLE( return Module.canvas.clientWidth; ) / EM_ASM_DOUBLE( return Module.canvas.clientHeight; );
+
+			double parentWidth = EM_ASM_DOUBLE( return (!!document.fullscreenElement) ? window.innerWidth : Module.canvas.parentElement.clientWidth; );
+			double parentHeight = EM_ASM_DOUBLE( return (!!document.fullscreenElement) ? window.innerHeight : Module.canvas.parentElement.clientHeight; );
+
+			double width = parentWidth;
+			double height = parentWidth / aspect;
+
+			if (height > parentHeight)
+			{
+				height = parentHeight;
+				width = height * aspect;
+			}
+			
+			// resize the canvas
+			emscripten_set_canvas_element_size("#canvas", static_cast<int>(width), static_cast<int>(height));
+			ptrPGE->olc_UpdateWindowSize(static_cast<int>(width), static_cast<int>(height));
+			return 0;
+		}
+		
+		//TY Moros
 		static EM_BOOL keyboard_callback(int eventType, const EmscriptenKeyboardEvent* e, void* userData)
 		{
-			if (eventType == EMSCRIPTEN_EVENT_KEYDOWN)
-				ptrPGE->olc_UpdateKeyState(emscripten_compute_dom_pk_code(e->code), true);
-
+			// we maintain our own state for teh number pad, default true
+			static bool numPadActive = true;
+			
 			// THANK GOD!! for this compute function. And thanks Dandistine for pointing it out!
+			int pk_code = emscripten_compute_dom_pk_code(e->code);
+			
+			if(!numPadActive)
+			{
+				/**
+				 * we need to react differently if the numlock is not
+				 * active. this block ensures uniform behavior with
+				 * windows and linux, MacOS is a lost cause due to GLUT.
+				 */
+				switch(pk_code)
+				{
+					case DOM_PK_NUMPAD_7: pk_code = DOM_PK_HOME; break;
+					case DOM_PK_NUMPAD_8: pk_code = DOM_PK_ARROW_UP; break;
+					case DOM_PK_NUMPAD_9: pk_code = DOM_PK_PAGE_UP; break;
+					case DOM_PK_NUMPAD_4: pk_code = DOM_PK_ARROW_LEFT; break;
+					case DOM_PK_NUMPAD_5: pk_code = DOM_PK_UNKNOWN; break;
+					case DOM_PK_NUMPAD_6: pk_code = DOM_PK_ARROW_RIGHT; break;
+					case DOM_PK_NUMPAD_1: pk_code = DOM_PK_END; break;
+					case DOM_PK_NUMPAD_2: pk_code = DOM_PK_ARROW_DOWN; break;
+					case DOM_PK_NUMPAD_3: pk_code = DOM_PK_PAGE_DOWN; break;
+					case DOM_PK_NUMPAD_0: pk_code = DOM_PK_INSERT; break;
+					case DOM_PK_NUMPAD_DECIMAL: pk_code = DOM_PK_DELETE; break;
+					default:
+						break;
+				}
+			}
+
+			// check for keydown + numlock and act appropriately
+			if (eventType == EMSCRIPTEN_EVENT_KEYDOWN && pk_code == DOM_PK_NUM_LOCK)
+			{
+				numPadActive = !numPadActive;
+			}
+
+			if (eventType == EMSCRIPTEN_EVENT_KEYDOWN)
+				ptrPGE->olc_UpdateKeyState(pk_code, true);
+
 			if (eventType == EMSCRIPTEN_EVENT_KEYUP)
-				ptrPGE->olc_UpdateKeyState(emscripten_compute_dom_pk_code(e->code), false);
+				ptrPGE->olc_UpdateKeyState(pk_code, false);
 
 			//Consume keyboard events so that keys like F1 and F5 don't do weird things
 			return EM_TRUE;
@@ -7789,6 +7977,7 @@ namespace olc
 			{
 				if (eventType == EMSCRIPTEN_EVENT_MOUSEDOWN)
 					ptrPGE->olc_UpdateMouseState(0, true);
+
 				else if (eventType == EMSCRIPTEN_EVENT_MOUSEUP)
 					ptrPGE->olc_UpdateMouseState(0, false);
 			}
@@ -7883,16 +8072,6 @@ namespace olc
 		// Wait for thread to be exited
 		if (platform->ApplicationCleanUp() != olc::OK) return olc::FAIL;
 		return olc::OK;
-	}
-}
-
-extern "C"
-{
-	EMSCRIPTEN_KEEPALIVE inline void olc_PGE_UpdateWindowSize(int width, int height)
-	{
-		emscripten_set_canvas_element_size("#canvas", width, height);
-		// Thanks slavka
-		((olc::Platform_Emscripten*)olc::platform.get())->UpdateWindowSize(width, height);
 	}
 }
 
